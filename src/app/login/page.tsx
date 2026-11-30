@@ -28,7 +28,7 @@ export default function LoginPage(props: { searchParams: Promise<Record<string, 
           </span>
           <div>
             <h1 className="text-xl font-bold">כניסה ל-BM Winners</h1>
-            <p className="text-sm text-ink-2">מערכת אישית · משתמש מורשה אחד</p>
+            <p className="text-sm text-ink-2">מערכת אישית · משתמשים מורשים בלבד</p>
           </div>
         </div>
         {isSupabaseConfigured ? (
