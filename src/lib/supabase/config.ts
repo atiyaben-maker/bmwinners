@@ -7,3 +7,12 @@ export const SUPABASE_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '';
 
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+// Comma-separated allow-list in ALLOWED_EMAIL, e.g. "a@example.com,b@example.com".
+// Empty or missing = nobody is let in (fail closed). Server-side only.
+export function allowedEmails(): string[] {
+  return (process.env.ALLOWED_EMAIL ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
