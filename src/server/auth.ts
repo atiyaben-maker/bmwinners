@@ -1,7 +1,7 @@
 import 'server-only';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { allowedEmails, isSupabaseConfigured } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 
 export interface Viewer {
@@ -22,9 +22,9 @@ export async function requireViewer(): Promise<Viewer> {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   if (!claims?.sub) redirect('/login');
-  const allowed = process.env.ALLOWED_EMAIL?.trim().toLowerCase();
+  const allowed = allowedEmails();
   const email = typeof claims.email === 'string' ? claims.email.toLowerCase() : null;
   // Fail closed: without ALLOWED_EMAIL nobody is let in.
-  if (!allowed || email !== allowed) redirect('/login?error=forbidden');
+  if (!email || !allowed.includes(email)) redirect('/login?error=forbidden');
   return { mode: 'live', email };
 }
