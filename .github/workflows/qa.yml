@@ -1,0 +1,93 @@
+# BM Winners – automatic QA on every push to main (and on demand from the Actions tab).
+# Runs: TypeScript check → unit tests (Vitest) → production build → Playwright
+#   * all pages in demo mode at 360 / 768 / 1280 / 1920 (RTL, overflow, axe WCAG 2.2 AA, screenshots)
+#   * the live login gate against https://bmwinners.com (signed-out visitors must land on /login)
+# The HTML report + screenshots are published to GitHub Pages:
+#   https://atiyaben-maker.github.io/bmwinners/
+name: QA (Playwright)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: qa
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+      - name: Build (demo mode – no Supabase keys in CI)
+        run: npm run build
+
+      - name: Playwright
+        run: npx playwright test --reporter=list,html
+        env:
+          LIVE_URL: https://bmwinners.com
+          PLAYWRIGHT_HTML_OPEN: never
+          PW_TEST_HTML_REPORT_OPEN: never
+
+      - name: Assemble report site
+        if: always()
+        run: |
+          mkdir -p site/screens
+          if [ -d playwright-report ]; then cp -r playwright-report/. site/; fi
+          if [ -d qa/screens ]; then cp -r qa/screens/. site/screens/; fi
+          if [ ! -f site/index.html ]; then
+            echo '<!doctype html><meta charset="utf-8"><h1>Playwright did not run</h1><p>An earlier step failed – open the run in the Actions tab.</p>' > site/index.html
+          fi
+          {
+            echo '<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>צילומי מסך – BM Winners</title>'
+            echo '<body style="font-family:sans-serif;margin:24px"><h1>צילומי מסך מהבדיקה האחרונה</h1><p><a href="../">לדוח הבדיקות</a></p>'
+            for d in site/screens/*/; do
+              [ -d "$d" ] || continue
+              n=$(basename "$d"); echo "<h2>$n</h2>"
+              for f in "$d"*.png; do
+                [ -f "$f" ] || continue
+                b=$(basename "$f"); echo "<figure style='display:inline-block;margin:8px'><a href='$n/$b'><img src='$n/$b' width='240' alt='$b'></a><figcaption>$b</figcaption></figure>"
+              done
+            done
+            echo '</body></html>'
+          } > site/screens/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        if: always()
+        with:
+          path: site
+
+  publish:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
