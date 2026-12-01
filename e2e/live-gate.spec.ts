@@ -26,10 +26,10 @@ test.describe('live mode auth gate', () => {
   test('login: invalid email shows inline error; any valid email gets the same neutral answer', async ({ page }) => {
     await page.goto(`${LIVE}/login`);
     await page.getByLabel('כתובת אימייל').fill('not-an-email');
-    await page.getByRole('button', { name: /שלחו לי מייל כניסה/ }).click();
+    await page.getByRole('button', { name: /שלחו לי (מייל|קוד) כניסה/ }).click();
     await expect(page.locator('#login-error')).toContainText('כתובת אימייל תקינה');
     await page.getByLabel('כתובת אימייל').fill('stranger@example.com');
-    await page.getByRole('button', { name: /שלחו לי מייל כניסה/ }).click();
+    await page.getByRole('button', { name: /שלחו לי (מייל|קוד) כניסה/ }).click();
     await expect(page.locator('#login-status')).toContainText('אם הכתובת מורשית');
     await expect(page.getByLabel(/קוד בן 6 ספרות/)).toBeFocused();
   });
