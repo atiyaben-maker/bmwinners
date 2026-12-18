@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { SUPABASE_KEY, SUPABASE_URL, isSupabaseConfigured } from './config';
 
-const PUBLIC_PATHS = ['/login', '/auth/'];
+const PUBLIC_PATHS = ['/login', '/auth/', '/api/cron/'];
 
 /**
  * Refreshes the Supabase session cookie (the ONLY place tokens are refreshed) and sends
