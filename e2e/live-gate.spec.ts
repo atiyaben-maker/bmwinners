@@ -7,7 +7,7 @@ const LIVE = process.env.LIVE_URL;
 test.describe('live mode auth gate', () => {
   test.skip(!LIVE, 'set LIVE_URL to a live-mode build');
 
-  for (const path of ['/', '/?m=4&tab=bankers', '/teams', '/learning', '/plan?doc=spec']) {
+  for (const path of ['/', '/w16?m=4&tab=bankers', '/line', '/chat', '/teams', '/learning', '/plan?doc=spec']) {
     test(`signed-out ${path} → /login`, async ({ page }) => {
       await page.goto(`${LIVE}${path}`);
       await expect(page).toHaveURL(/\/login/);

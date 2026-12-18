@@ -2,10 +2,16 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const PAGES = [
-  { name: 'board', path: '/' },
-  { name: 'board-match', path: '/?m=4&tab=columns' },
-  { name: 'board-bankers', path: '/?tab=bankers' },
-  { name: 'board-alternatives', path: '/?tab=alternatives' },
+  { name: 'home', path: '/' },
+  { name: 'home-history', path: '/?tab=history' },
+  { name: 'board', path: '/w16' },
+  { name: 'board-match', path: '/w16?m=4&tab=columns' },
+  { name: 'board-bankers', path: '/w16?tab=bankers' },
+  { name: 'board-alternatives', path: '/w16?tab=alternatives' },
+  { name: 'line', path: '/line' },
+  { name: 'data', path: '/data' },
+  { name: 'live', path: '/live' },
+  { name: 'chat', path: '/chat' },
   { name: 'teams', path: '/teams' },
   { name: 'team-card', path: `/teams?t=${encodeURIComponent('מכבי חיפה')}` },
   { name: 'learning', path: '/learning' },

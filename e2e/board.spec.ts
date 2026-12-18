@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('board: 16 rows in form order, sticky match column on the start (right) edge', async ({ page, isMobile }) => {
   test.skip(isMobile, 'phones get the compact list (tested below)');
-  await page.goto('/');
+  await page.goto('/w16');
   const rows = page.locator('#board-caption').locator('xpath=..').locator('tbody tr');
   await expect(rows).toHaveCount(16);
   await expect(rows.first().locator('th')).toContainText('1');
@@ -14,7 +14,7 @@ test('board: 16 rows in form order, sticky match column on the start (right) edg
 });
 
 test('board: every probability bar has an accessible text equivalent summing to 100', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/w16');
   const bars = page.locator('img, [role=img]').filter({ visible: true }).and(page.getByRole('img', { name: /^סיכויים:/ }));
   await expect(bars).toHaveCount(16);
   for (const label of await bars.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))) {
@@ -25,7 +25,7 @@ test('board: every probability bar has an accessible text equivalent summing to 
 });
 
 test('board: selecting a match opens both maps', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/w16');
   await page.getByRole('link', { name: /מכבי חיפה/ }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/m=4/);
   const detail = page.locator('#match-detail');
@@ -37,7 +37,7 @@ test('board: selecting a match opens both maps', async ({ page }) => {
 });
 
 test('side panel tabs: APG keyboard (RTL arrows), URL state survives reload', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/w16');
   const tabs = page.getByRole('tablist', { name: 'טבלת צד' }).getByRole('tab');
   await expect(tabs).toHaveCount(3);
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
@@ -55,7 +55,7 @@ test('side panel tabs: APG keyboard (RTL arrows), URL state survives reload', as
 });
 
 test('20-column fill: 16 rows × 20 glyph cells, all valid', async ({ page }) => {
-  await page.goto('/?tab=columns');
+  await page.goto('/w16?tab=columns');
   const grid = page.locator('#fill-caption').locator('xpath=..');
   const rows = grid.locator('tbody tr');
   await expect(rows).toHaveCount(16);
@@ -65,7 +65,7 @@ test('20-column fill: 16 rows × 20 glyph cells, all valid', async ({ page }) =>
 });
 
 test('demo data is always labelled', async ({ page }) => {
-  for (const path of ['/', '/teams', '/learning', '/plan']) {
+  for (const path of ['/w16', '/teams', '/learning', '/plan']) {
     await page.goto(path);
     await expect(page.getByText('נתוני דמו').first()).toBeVisible();
   }
@@ -73,7 +73,7 @@ test('demo data is always labelled', async ({ page }) => {
 
 test('keyboard: skip link moves focus to main', async ({ page, isMobile }) => {
   test.skip(isMobile, 'keyboard pass on desktop');
-  await page.goto('/');
+  await page.goto('/w16');
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'דלג לתוכן הראשי' });
   await expect(skip).toBeFocused();
@@ -99,7 +99,7 @@ test('security headers and noindex', async ({ request }) => {
 
 test('phone: compact list shows recommendation and bar without sideways scroll', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone only');
-  await page.goto('/');
+  await page.goto('/w16');
   const list = page.getByRole('list', { name: /16 משחקי הטופס/ });
   await expect(list.getByRole('listitem')).toHaveCount(16);
   const first = list.getByRole('listitem').first();
@@ -107,7 +107,7 @@ test('phone: compact list shows recommendation and bar without sideways scroll',
 });
 
 test('Hebrew text renders in Heebo/Rubik, not a system fallback', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/w16');
   const loaded = () =>
     page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family}|${f.unicodeRange}`));
   await expect.poll(async () => (await loaded()).some((f) => f.startsWith('Heebo Variable') && f.includes('U+590-5FF'))).toBe(true);

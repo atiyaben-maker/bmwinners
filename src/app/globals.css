@@ -6,13 +6,13 @@
   --font-sans: "Heebo Variable", "Noto Sans Hebrew", Arial, sans-serif;
   --font-display: "Rubik Variable", "Heebo Variable", Arial, sans-serif;
 
-  --color-ground: #f5f6f3;
+  --color-ground: #f2f6fb;
   --color-surface: #ffffff;
-  --color-ink: #14181f;
-  --color-ink-2: #4a5160; /* secondary text, 7.6:1 on white */
-  --color-ink-3: #5f6673; /* tertiary text, 5.9:1 on white */
-  --color-line: #dfe2dc;
-  --color-line-strong: #c4c8c0;
+  --color-ink: #0a1a33;
+  --color-ink-2: #46566e; /* secondary text, 7.3:1 on white */
+  --color-ink-3: #56657c; /* tertiary text, 5.9:1 on white */
+  --color-line: #dde6f1;
+  --color-line-strong: #c3d1e3;
 
   --color-real: #0b6b45; /* realistic map accent */
   --color-real-soft: #e6f2ec;
@@ -27,7 +27,17 @@
   --color-warn-soft: #fff4dc;
   --color-danger: #a1271b;
   --color-danger-soft: #fdecea;
-  --color-focus: #1d4ed8;
+  --color-focus: #0062c4;
+
+  /* brand (logo): navy panel, electric blue glow, gold */
+  --color-navy: #001f4f;
+  --color-navy-deep: #020a1a;
+  --color-glow: #00b4f0;
+  --color-gold: #ffc800;
+  --color-pri: #0062c4; /* 5.9:1 on white */
+  --color-pri-soft: #e3f1ff;
+  --color-ok: #0b5e3a;
+  --color-ok-soft: #e7f5ee;
 
   --breakpoint-3xl: 120rem;
 }

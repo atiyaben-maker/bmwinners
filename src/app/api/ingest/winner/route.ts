@@ -3,6 +3,7 @@ import { allowedEmails, isSupabaseConfigured } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 import { adminClient, logEvent } from '@/server/admin';
 import { ingestWinner, recompute, type WinnerPayload } from '@/server/engine/pipeline';
+import { settleBets } from '@/server/engine/settle-bets';
 
 // Receives the Winner form, Winner Line 1X2 prices and results, read in a real browser on winner.co.il
 // (the site blocks server requests). Only a signed-in allowed user may post.
@@ -26,7 +27,8 @@ export async function POST(req: Request) {
   try {
     const ingest = await ingestWinner(db, payload);
     const predictions = await recompute(db);
-    return Response.json({ ok: true, ingest, predictions });
+    const bets = await settleBets(db);
+    return Response.json({ ok: true, ingest, predictions, bets });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await logEvent(db, 'ingest', 'error', msg).catch(() => {});

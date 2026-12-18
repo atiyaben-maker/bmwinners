@@ -47,6 +47,7 @@ export interface WinnerPayload {
   draws?: WinnerDraw[];
   line?: LineEntry[];
   results?: ResultRow[];
+  prizes?: { drawNumber: number; hits: number; winners: number | null; amount: number | null; total: number | null }[];
 }
 
 /** Israel local wall time ("2026-12-19T15:54:00.000") → UTC ISO string. */
@@ -164,6 +165,13 @@ export async function ingestWinner(db: Admin, payload: WinnerPayload) {
     if (!patch) continue;
     const { data, error } = await db.from('round_matches').update(patch).eq('round_id', r.drawNumber).eq('row_no', r.rowNumber).select('id');
     if (!error && data?.length) summary.results++;
+  }
+
+  for (const z of payload.prizes ?? []) {
+    if (!(z.hits >= 12 && z.hits <= 16)) continue;
+    const { data: r } = await db.from('rounds').select('id').eq('id', z.drawNumber).maybeSingle();
+    if (!r) continue;
+    await db.from('prize_tiers').upsert({ round_id: z.drawNumber, hits: z.hits, winners: z.winners, amount: z.amount, total: z.total });
   }
 
   await logEvent(db, 'ingest', 'info', `winner sync: ${summary.rows} rows, ${summary.odds} new prices, ${summary.results} results`, summary);

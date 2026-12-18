@@ -39,7 +39,7 @@ function signed(n: number) {
 }
 
 export function matchHref(row: number, tab: string) {
-  return `/?m=${row}&tab=${tab}#match-detail`;
+  return `/w16?m=${row}&tab=${tab}#match-detail`;
 }
 
 /** The 16-row round board. Columns run start→end by importance; spiritual lean is last and muted. */
@@ -332,7 +332,7 @@ export function MatchDetail({ row, tab, params, ruleSet }: { row: BoardRow; tab:
             <bdi>{m.home}</bdi> – <bdi>{m.away}</bdi>
           </h2>
         </div>
-        <Link href={`/?tab=${tab}`} scroll={false} className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-2 hover:bg-ground" aria-label="סגירת פרטי המשחק">
+        <Link href={`/w16?tab=${tab}`} scroll={false} className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-2 hover:bg-ground" aria-label="סגירת פרטי המשחק">
           <span aria-hidden className="text-xl leading-none">×</span>
         </Link>
       </div>

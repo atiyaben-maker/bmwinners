@@ -7,7 +7,7 @@ test('board meets LCP/CLS budget and ships modest JS', async ({ page, browserNam
   page.on('response', async (r) => {
     if (r.url().endsWith('.js')) js += Number(r.headers()['content-length'] ?? (await r.body()).length);
   });
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/w16', { waitUntil: 'networkidle' });
   const m = await page.evaluate(
     () =>
       new Promise<{ lcp: number; cls: number }>((resolve) => {

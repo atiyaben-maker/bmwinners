@@ -1,6 +1,7 @@
 import { connection } from 'next/server';
 import { adminClient, logEvent } from '@/server/admin';
 import { recompute, settle } from '@/server/engine/pipeline';
+import { settleBets } from '@/server/engine/settle-bets';
 
 // Daily (vercel.json) + on demand. Recomputes the open round, freezes closed ones, fills results,
 // and – as a side effect – keeps the free Supabase project active (it pauses after 7 idle days).
@@ -19,8 +20,9 @@ export async function GET(req: Request) {
   try {
     const predictions = await recompute(db);
     const results = await settle(db);
-    await logEvent(db, 'run', 'info', isCron ? 'daily cron' : 'manual run', { predictions, results });
-    return Response.json({ ok: true, predictions, results });
+    const bets = await settleBets(db);
+    await logEvent(db, 'run', 'info', isCron ? 'daily cron' : 'manual run', { predictions, results, bets });
+    return Response.json({ ok: true, predictions, results, bets });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await logEvent(db, 'run', 'error', msg).catch(() => {});
