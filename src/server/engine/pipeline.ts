@@ -162,8 +162,8 @@ export async function ingestWinner(db: Admin, payload: WinnerPayload) {
         ? { result: r.result, score_home: r.scoreHome ?? null, score_away: r.scoreAway ?? null, status: 'played' as const }
         : null;
     if (!patch) continue;
-    const { error } = await db.from('round_matches').update(patch).eq('round_id', r.drawNumber).eq('row_no', r.rowNumber);
-    if (!error) summary.results++;
+    const { data, error } = await db.from('round_matches').update(patch).eq('round_id', r.drawNumber).eq('row_no', r.rowNumber).select('id');
+    if (!error && data?.length) summary.results++;
   }
 
   await logEvent(db, 'ingest', 'info', `winner sync: ${summary.rows} rows, ${summary.odds} new prices, ${summary.results} results`, summary);
