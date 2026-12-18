@@ -41,6 +41,6 @@ describe('predictMatch', () => {
   it('blocks a real forecast when nothing is available', () => {
     const p = predictMatch({ ...row, league_label: 'ליגה לאומית' }, null, models);
     expect(p.status).toBe('insufficient_data');
-    expect(p.combined).toEqual([0.365, 0.308, 0.327]);
+    expect(p.combined).toEqual([0.371, 0.286, 0.343]);
   });
 });

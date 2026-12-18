@@ -8,8 +8,8 @@ export const MODEL_VERSION = 'realistic-v1.0';
 // Initial weights from the spec (section 9.1): market 0.7, league model 0.3. Changed only by measured RPS.
 const W_MARKET = 0.7;
 const W_MODEL = 0.3;
-// Winner 16 base rates 2026 (704 matches): used only when neither market nor model is available.
-const BASE: P3 = [0.365, 0.308, 0.327];
+// Winner 16 history 12.2021–12.2026: 4,106 official results (see /api/stats/history)
+const BASE: P3 = [0.371, 0.286, 0.343];
 const FORM_GAME = 96; // gameType of the main Winner 16 form
 
 // ───────────────────────── ingest payload (sent from the browser sync) ─────────────────────────
