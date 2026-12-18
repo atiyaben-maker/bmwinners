@@ -83,17 +83,37 @@ export async function ingestWinner(db: Admin, payload: WinnerPayload) {
       { onConflict: 'id', ignoreDuplicates: false },
     );
     if (e1) throw new Error(`rounds upsert: ${e1.message}`);
-    const rows = d.rows.map((r) => ({
-      round_id: d.drawNumber,
-      row_no: r.rowNumber,
-      form_home: cleanText(r.teamA),
-      form_away: cleanText(r.teamB),
-      league_label: cleanText(r.league),
-      kickoff_at: r.eventStartTime ? israelToUtc(r.eventStartTime) : null,
-      br_id: r.betRadarId ?? null,
-    }));
-    const { error: e2 } = await db.from('round_matches').upsert(rows, { onConflict: 'round_id,row_no' });
-    if (e2) throw new Error(`round_matches upsert: ${e2.message}`);
+    // The form page does not show the BetRadar id; link rows to Winner Line markets by team names.
+    const byNames = new Map<string, LineEntry>();
+    for (const l of payload.line ?? []) {
+      const n = splitDesc(l.desc);
+      if (n) byNames.set(`${n[0]}|${n[1]}`, l);
+    }
+    const rows = await Promise.all(
+      d.rows.map(async (r) => {
+        const home = cleanText(r.teamA);
+        const away = cleanText(r.teamB);
+        let br = r.betRadarId ?? byNames.get(`${home}|${away}`)?.brid ?? null;
+        if (!br) {
+          const { data: snap } = await db.from('odds_snapshots').select('br_id').eq('home', home).eq('away', away).order('collected_at', { ascending: false }).limit(1);
+          br = snap?.[0]?.br_id ?? null;
+        }
+        return {
+          round_id: d.drawNumber,
+          row_no: r.rowNumber,
+          form_home: home,
+          form_away: away,
+          league_label: cleanText(r.league),
+          kickoff_at: r.eventStartTime ? israelToUtc(r.eventStartTime) : null,
+          ...(br ? { br_id: String(br) } : {}), // never overwrite a known id with null
+        };
+      }),
+    );
+    for (const group of [rows.filter((r) => 'br_id' in r), rows.filter((r) => !('br_id' in r))]) {
+      if (!group.length) continue;
+      const { error: e2 } = await db.from('round_matches').upsert(group, { onConflict: 'round_id,row_no' });
+      if (e2) throw new Error(`round_matches upsert: ${e2.message}`);
+    }
     summary.rounds.push(d.drawNumber);
     summary.rows += rows.length;
   }
