@@ -277,7 +277,13 @@ async function loadModels(divs: string[], asOf: number) {
 
 /** Recomputes the open round(s); freezes predictions of rounds whose form has closed. */
 export async function recompute(db: Admin, now = Date.now()) {
-  const { data: rounds, error } = await db.from('rounds').select('id, closing_at, status').order('id', { ascending: false }).limit(3);
+  const { data: rounds, error } = await db
+    .from('rounds')
+    .select('id, closing_at, status')
+    .not('closing_at', 'is', null) // imported history rounds have no closing time: never predicted after the fact
+    .neq('status', 'verified')
+    .order('id', { ascending: false })
+    .limit(3);
   if (error) throw new Error(`rounds: ${error.message}`);
   const out: Record<string, unknown> = {};
   const needModels = new Set<string>();
