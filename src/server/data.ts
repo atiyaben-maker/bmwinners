@@ -35,7 +35,10 @@ async function db() {
 }
 
 function toMatch(m: Row, preds: Row[]): MatchView {
-  const mine = preds.filter((p) => p.row_no === m.row_no);
+  // newest first: the pipeline appends a new prediction whenever the odds or the model move
+  const mine = preds
+    .filter((p) => p.row_no === m.row_no)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const c = mine.find((p) => p.layer === 'combined');
   const s = mine.find((p) => p.layer === 'spiritual');
   return {
