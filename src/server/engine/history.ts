@@ -60,7 +60,14 @@ export async function historyStats(db: SupabaseClient) {
     if (!data || data.length < 1000) break;
   }
   const { data: rounds } = await db.from('rounds').select('id,draw_date').eq('status', 'verified');
-  const { data: prizes } = await db.from('prize_tiers').select('round_id,hits,winners');
+  // PostgREST returns at most 1000 rows per request, and there are five tiers per round.
+  const prizes: { round_id: number; hits: number; winners: number | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('prize_tiers').select('round_id,hits,winners').order('round_id').order('hits').range(from, from + 999);
+    if (error) throw new Error(error.message);
+    prizes.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
   const date = new Map((rounds ?? []).map((r) => [Number(r.id), String(r.draw_date)]));
   const by = new Map<number, typeof all>();
   for (const m of all) if (date.has(m.round_id)) (by.get(m.round_id) ?? by.set(m.round_id, []).get(m.round_id)!).push(m);
@@ -88,7 +95,7 @@ export async function historyStats(db: SupabaseClient) {
     return { mean: +(s.reduce((x, y) => x + y, 0) / (s.length || 1)).toFixed(2), min: s[0], median: s[Math.floor(s.length / 2)], max: s.at(-1), hist: h };
   };
   const pz = new Map<number, { rounds: number; zero: number; winners: number[] }>();
-  for (const p of prizes ?? []) {
+  for (const p of prizes) {
     if (!date.has(Number(p.round_id))) continue;
     const e = pz.get(p.hits) ?? pz.set(p.hits, { rounds: 0, zero: 0, winners: [] }).get(p.hits)!;
     e.rounds++; if (!p.winners) e.zero++; e.winners.push(p.winners ?? 0);

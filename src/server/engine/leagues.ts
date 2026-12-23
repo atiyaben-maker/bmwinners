@@ -74,6 +74,11 @@ export function englishName(fd: string | undefined, hebrew: string): string | nu
   return NAMES[fd]?.[clean(hebrew)] ?? null;
 }
 
+/** Hebrew spelling for a football-data name (first spelling in the dictionary), or the English name as is. */
+export function hebrewName(fd: string, english: string): string {
+  return Object.entries(NAMES[fd] ?? {}).find(([, en]) => en === english)?.[0] ?? english;
+}
+
 /** Splits a Winner event description "A - B" into home/away names. */
 export function splitDesc(desc: string): [string, string] | null {
   const parts = clean(desc).split(' - ');

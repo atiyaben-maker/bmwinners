@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
-  outputFileTracingIncludes: { '/plan': ['./content/**'], '/api/cron/migrate': ['./supabase/migrations/**'] },
+  outputFileTracingIncludes: { '/plan': ['./content/**'], '/api/cron/migrate': ['./supabase/migrations/**'], '/api/cron/apifootball': ['./supabase/migrations/**'] },
   turbopack: {
     rules: {
       '*.css': {

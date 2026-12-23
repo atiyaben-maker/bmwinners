@@ -1,0 +1,28 @@
+# Calls the protected import route. Needs the repository secret CRON_SECRET (same value as in Vercel).
+name: Data sync (API-Football)
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/data-sync.yml']
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Call /api/cron/apifootball
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # after a push, give Vercel time to finish deploying
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then sleep 240; fi
+          code=$(curl -sS -o out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" https://bmwinners.com/api/cron/apifootball)
+          echo "HTTP $code"; cat out.json; echo
+          echo "::notice title=data-sync::HTTP $code $(head -c 300 out.json)"
+          test "$code" = "200"
