@@ -1,4 +1,5 @@
 # Calls the protected import route. Needs the repository secret CRON_SECRET (same value as in Vercel).
+# A push that touches this file also runs it once, to confirm the secret matches.
 name: Data sync (API-Football)
 
 on:
