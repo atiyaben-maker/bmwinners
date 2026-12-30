@@ -1,16 +1,17 @@
 import type { Metadata } from 'next';
-import { Soon } from '@/components/Soon';
+import { ChatBox } from './ChatBox';
 
 export const metadata: Metadata = { title: "צ'אט חכם" };
+export const maxDuration = 60; // an answer may take several data lookups
 
 export default function ChatPage() {
   return (
-    <Soon
-      title="צ'אט חכם"
-      intro="שואלים על משחק, קבוצה או הימור של היום. כל תשובה נשענת על נתוני המערכת ועל חיפוש ברשת מהיום בלבד, עם מקורות."
-      stage="שלב ה׳"
-      waitsFor="מחכה למפתח Claude API ב-Vercel"
-      items={['תשובות בעברית מנתוני המחזור, היחסים, המאגר וההיסטוריה', 'חיפוש ברשת מוגבל לכתבות מהיום', 'תגיות מקור לכל תשובה', 'היסטוריית שיחות ותקרת עלות חודשית']}
-    />
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div>
+        <h1 className="text-[1.75rem] font-extrabold sm:text-3xl">צ&apos;אט חכם</h1>
+        <p className="mt-1 text-ink-2">שואלים על הטופס, על קבוצה או על ההיסטוריה. התשובות מנתוני המערכת בלבד, בלי חדשות מהרשת. השיחה לא נשמרת אחרי רענון.</p>
+      </div>
+      <ChatBox />
+    </div>
   );
 }

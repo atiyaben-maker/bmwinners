@@ -147,19 +147,24 @@ const fact = (n: number): number => (n < 2 ? 1 : n * fact(n - 1));
 const pois = (k: number, l: number) => (Math.exp(-l) * l ** k) / fact(k);
 
 /** 1X2 probabilities from a fitted model; null when either team is unknown to the model. */
-export function dcProbs(model: DCModel, home: string, away: string): { p: P3; lambdaH: number; lambdaA: number } | null {
+export function dcProbs(model: DCModel, home: string, away: string, factors: [number, number] = [1, 1]): { p: P3; lambdaH: number; lambdaA: number } | null {
   if (!model.attack.has(home) || !model.attack.has(away)) return null;
-  const l = Math.exp(model.mu + model.home + model.attack.get(home)! - model.defence.get(away)!);
-  const g = Math.exp(model.mu + model.attack.get(away)! - model.defence.get(home)!);
+  const l = factors[0] * Math.exp(model.mu + model.home + model.attack.get(home)! - model.defence.get(away)!);
+  const g = factors[1] * Math.exp(model.mu + model.attack.get(away)! - model.defence.get(home)!);
+  return { p: probsFromRates(l, g, model.rho), lambdaH: l, lambdaA: g };
+}
+
+/** 1X2 probabilities for given expected goals. */
+export function probsFromRates(l: number, g: number, rho: number): P3 {
   let p1 = 0, px = 0, p2 = 0;
   for (let x = 0; x <= 10; x++)
     for (let y = 0; y <= 10; y++) {
-      const v = tau(x, y, l, g, model.rho) * pois(x, l) * pois(y, g);
+      const v = tau(x, y, l, g, rho) * pois(x, l) * pois(y, g);
       if (x > y) p1 += v;
       else if (x === y) px += v;
       else p2 += v;
     }
-  return { p: norm3([p1, px, p2]), lambdaH: l, lambdaA: g };
+  return norm3([p1, px, p2]);
 }
 
 /** Log-linear (geometric) pooling of probability vectors with weights. */

@@ -1,10 +1,13 @@
 import 'server-only';
 import { logEvent, type Admin } from '@/server/admin';
+import { absenceFactors, missingShare, type Missing } from './absences';
+import { finishedFixtures, teamContext } from './af-data';
+import { FD_TO_AF, IL_AF_LEAGUE, IL_TO_AF } from './af-names';
 import { fetchHistory, type FdMatch } from './footballData';
 import { cleanText, englishName, leagueByLabel, splitDesc } from './leagues';
 import { dcProbs, fitDixonColes, logPool, norm3, rps, shin, type DCModel, type P3 } from './math';
 
-export const MODEL_VERSION = 'realistic-v1.0';
+export const MODEL_VERSION = 'realistic-v1.1';
 // Initial weights from the spec (section 9.1): market 0.7, league model 0.3. Changed only by measured RPS.
 const W_MARKET = 0.7;
 const W_MODEL = 0.3;
@@ -213,16 +216,20 @@ export function predictMatch(
   m: MatchRow,
   marketOdds: number[] | null,
   models: Map<string, DCModel | null>,
+  absences?: { home: Missing; away: Missing; beta: number },
 ): Prediction {
   const league = leagueByLabel(m.league_label);
   const market = marketOdds ? shin(marketOdds) : null;
   let model: P3 | null = null;
   let modelInfo: { minGames: number; lambdaH: number; lambdaA: number; home: string; away: string } | null = null;
-  const fdHome = englishName(league?.fd, m.form_home);
-  const fdAway = englishName(league?.fd, m.form_away);
-  const dc = league?.fd ? models.get(league.fd) : null;
+  // European models are keyed by football-data names, Israeli ones by API-Football team id
+  const key = (name: string) => (league?.fd ? englishName(league.fd, name) : IL_TO_AF[cleanText(name)]?.toString() ?? null);
+  const fdHome = key(m.form_home);
+  const fdAway = key(m.form_away);
+  const dc = league ? models.get(league.fd ?? league.code) : null;
   if (dc && fdHome && fdAway) {
-    const r = dcProbs(dc, fdHome, fdAway);
+    const factors = absences ? absenceFactors(absences.beta, absences.home.total, absences.away.total) : undefined;
+    const r = dcProbs(dc, fdHome, fdAway, factors);
     if (r) {
       model = r.p;
       modelInfo = {
@@ -258,10 +265,40 @@ export function predictMatch(
       league: league?.code ?? null,
       odds: marketOdds,
       model: modelInfo,
+      absences: absences ? { beta: absences.beta, home: absences.home, away: absences.away } : null,
       weights: market && model ? { market: W_MARKET, model: W_MODEL } : market ? { market: 1 } : model ? { model: 1 } : { base: 1 },
       unresolved: league?.fd && (!fdHome || !fdAway) ? { home: fdHome ? null : m.form_home, away: fdAway ? null : m.form_away } : null,
     },
   };
+}
+
+/** Israeli leagues: the same goal model, trained on the imported API-Football results (two seasons). */
+async function israelModels(db: Admin, codes: string[], asOf: number) {
+  const models = new Map<string, DCModel | null>();
+  for (const code of codes) {
+    const rows = await finishedFixtures(db, [IL_AF_LEAGUE[code]]);
+    models.set(code, fitDixonColes(rows.map((f) => ({ date: Date.parse(f.kickoff_at), home: String(f.home_id), away: String(f.away_id), hg: f.home_goals, ag: f.away_goals })), asOf));
+  }
+  return models;
+}
+
+/** Latest back-tested absence strength per group; 0 (no effect) until a back-test has shown a gain. */
+async function absenceBetas(db: Admin) {
+  const { data } = await db.from('system_events').select('data').eq('kind', 'calibration').order('at', { ascending: false }).limit(1);
+  const d = data?.[0]?.data as { europe?: { beta?: number }; israel?: { beta?: number } } | undefined;
+  return { europe: d?.europe?.beta ?? 0, israel: d?.israel?.beta ?? 0 };
+}
+
+async function matchAbsences(db: Admin, m: MatchRow, betas: { europe: number; israel: number }) {
+  const league = leagueByLabel(m.league_label);
+  if (!league || !m.kickoff_at) return undefined;
+  const id = (name: string) => (league.fd ? FD_TO_AF[englishName(league.fd, name) ?? ''] : IL_TO_AF[cleanText(name)]);
+  const home = id(m.form_home);
+  const away = id(m.form_away);
+  if (!home || !away) return undefined;
+  const kickoff = Date.parse(m.kickoff_at);
+  const [h, a] = await Promise.all([teamContext(db, home, kickoff), teamContext(db, away, kickoff)]);
+  return { home: missingShare(h.injuries, h.recent), away: missingShare(a.injuries, a.recent), beta: league.fd ? betas.europe : betas.israel };
 }
 
 async function loadModels(divs: string[], asOf: number) {
@@ -295,6 +332,7 @@ export async function recompute(db: Admin, now = Date.now()) {
   if (error) throw new Error(`rounds: ${error.message}`);
   const out: Record<string, unknown> = {};
   const needModels = new Set<string>();
+  const needIsrael = new Set<string>();
   const work: { id: number; matches: MatchRow[] }[] = [];
 
   for (const r of rounds ?? []) {
@@ -316,8 +354,9 @@ export async function recompute(db: Admin, now = Date.now()) {
     if (e2) throw new Error(`round_matches: ${e2.message}`);
     if (!ms?.length) continue;
     for (const m of ms) {
-      const fd = leagueByLabel(m.league_label)?.fd;
-      if (fd) needModels.add(fd);
+      const league = leagueByLabel(m.league_label);
+      if (league?.fd) needModels.add(league.fd);
+      else if (league && IL_AF_LEAGUE[league.code]) needIsrael.add(league.code);
     }
     work.push({ id: r.id, matches: ms as MatchRow[] });
   }
@@ -325,6 +364,8 @@ export async function recompute(db: Admin, now = Date.now()) {
 
   const { models, failures } = await loadModels([...needModels], now);
   if (failures.length) await logEvent(db, 'source', 'warn', 'football-data unavailable for some leagues', failures);
+  for (const [code, model] of await israelModels(db, [...needIsrael], now)) models.set(code, model);
+  const betas = await absenceBetas(db);
 
   for (const w of work) {
     const brids = w.matches.map((m) => m.br_id).filter((x): x is string => !!x);
@@ -345,7 +386,9 @@ export async function recompute(db: Admin, now = Date.now()) {
     const prevBy = new Map<number, number[]>();
     for (const p of prev ?? []) if (!prevBy.has(p.row_no)) prevBy.set(p.row_no, [Number(p.p1), Number(p.px), Number(p.p2)]);
 
-    const preds = w.matches.map((m) => predictMatch(m, m.br_id ? latest.get(m.br_id) ?? null : null, models));
+    const preds = await Promise.all(
+      w.matches.map(async (m) => predictMatch(m, m.br_id ? latest.get(m.br_id) ?? null : null, models, await matchAbsences(db, m, betas))),
+    );
     const rows: Record<string, unknown>[] = [];
     const createdAt = new Date(now).toISOString();
     for (const p of preds) {
