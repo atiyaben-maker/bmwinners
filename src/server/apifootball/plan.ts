@@ -52,3 +52,10 @@ export function mapInjuries(list: AfInjury[]) {
     : []));
   return [...new Map(rows.map((r) => [`${r.player_id}:${r.team_id}:${r.day}`, r])).values()];
 }
+
+type TeamPlayers = { team: { id: number }; players: { player: { id: number | null }; statistics?: { games?: { minutes?: number | null } }[] }[] };
+
+/** Compact minutes table from a fixture's player statistics. */
+export const mapMinutes = (teams: unknown): [number, number, number][] =>
+  (Array.isArray(teams) ? (teams as TeamPlayers[]) : []).flatMap((t) =>
+    t.players.flatMap((p) => (p.player.id ? [[t.team.id, p.player.id, p.statistics?.[0]?.games?.minutes ?? 0] as [number, number, number]] : [])));

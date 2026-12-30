@@ -33,5 +33,6 @@ jobs:
             jq -e '.done == true or (.errors | length > 0)' out.json > /dev/null && break
             sleep 5
           done
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then curl -sS --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "https://bmwinners.com/api/cron/apifootball?names=1"; echo; fi
           echo "::notice title=data-sync::calls=$i HTTP $code $(head -c 1500 out.json)"
           test "$code" = "200" && jq -e '.done == true' out.json > /dev/null
