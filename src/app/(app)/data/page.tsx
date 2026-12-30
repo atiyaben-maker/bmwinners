@@ -49,7 +49,7 @@ async function Data({ searchParams }: { searchParams: SP }) {
             ))}
           </nav>
           <Teams fd={lg.fd} label={lg.label} />
-          <p className="text-sm text-ink-2">ליגת העל והליגה הלאומית: אין כרגע מקור תוצאות. יתווסף עם מנוי API-Football.</p>
+          {viewer.mode === 'live' && <Israel />}
         </>
       )}
       {tab === 'w16' && (viewer.mode === 'live' ? <W16 /> : <EmptyState title="במצב דמו אין היסטוריה" />)}
@@ -149,9 +149,57 @@ async function W16() {
   );
 }
 
+type Standing = { rank: number; team: { id: number; name: string }; points: number; goalsDiff: number; all: { played: number; win: number; draw: number; lose: number; goals: { for: number; against: number } } };
+
+/** Israeli league tables exactly as API-Football reports them (split into groups late in the season). */
+async function Israel() {
+  const db = await createClient();
+  const { data } = await db.from('af_standings').select('league_id,rows,updated_at').in('league_id', [383, 382]).order('season', { ascending: false });
+  if (!data?.length) return <p className="text-sm text-ink-2">ליגת העל והליגה הלאומית: עדיין לא התקבלו נתונים מ-API-Football.</p>;
+  const num = 'num px-2 py-2 text-center';
+  return (
+    <>
+      {[383, 382].flatMap((id) => {
+        const row = data.find((d) => d.league_id === id);
+        return ((row?.rows ?? []) as Standing[][]).map((group, g) => (
+          <section key={`${id}-${g}`} className="min-w-0 rounded-2xl border border-line bg-surface">
+            <h2 className="border-b border-line px-4 py-3 text-lg font-bold">{id === 383 ? 'ליגת העל' : 'ליגה לאומית'}</h2>
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`טבלה ${id} ${g}`}>
+              <table className="w-full min-w-[480px] text-sm">
+                <thead className="text-ink-2">
+                  <tr className="border-b border-line">
+                    <th scope="col" className={num}>#</th>
+                    <th scope="col" className="px-2 py-2 text-start">קבוצה</th>
+                    {['מש׳', 'נ', 'ת', 'ה', 'שערים', 'נק׳'].map((h) => (<th key={h} scope="col" className={num}>{h}</th>))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.map((r) => (
+                    <tr key={r.team.id} className="border-b border-line last:border-0">
+                      <td className={num}>{r.rank}</td>
+                      <th scope="row" className="px-2 py-2 text-start font-bold"><bdi>{r.team.name}</bdi></th>
+                      <td className={num}>{r.all.played}</td>
+                      <td className={num}>{r.all.win}</td>
+                      <td className={num}>{r.all.draw}</td>
+                      <td className={num}>{r.all.lose}</td>
+                      <td className={num} dir="ltr">{r.all.goals.for}:{r.all.goals.against}</td>
+                      <td className={`${num} font-bold`}>{r.points}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="border-t border-line px-4 py-2 text-xs text-ink-2">מקור: API-Football.</p>
+          </section>
+        ));
+      })}
+    </>
+  );
+}
+
 const NoPlayers = () => (
   <EmptyState title="אין עדיין נתוני שחקנים ופציעות">
-    התוכנית החינמית של API-Football לא כוללת את העונה הנוכחית. הייבוא מוכן ויתחיל לבד אחרי שדרוג המנוי.
+    הנתונים מגיעים מ-API-Football ומתעדכנים כמה פעמים ביום. לליגות בישראל אין שם מידע על פציעות.
   </EmptyState>
 );
 
@@ -160,7 +208,7 @@ async function Players() {
   // Before the first sync the tables may not exist yet; that reads the same as "no data".
   const [teams, injuries] = await Promise.all([
     db.from('af_teams').select('id,name,af_players(name,position,number)').order('name'),
-    db.from('af_injuries').select('player_name,team_name,reason,day').order('day', { ascending: false }).limit(100),
+    db.from('af_injuries').select('player_name,team_name,reason,day').gte('day', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)).order('day', { ascending: false }).limit(300),
   ]);
   const withSquad = (teams.data ?? []).filter((t) => t.af_players?.length);
   if (!withSquad.length && !injuries.data?.length) return <NoPlayers />;

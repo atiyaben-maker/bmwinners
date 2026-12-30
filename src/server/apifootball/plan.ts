@@ -1,6 +1,6 @@
 // Pure helpers (unit tested).
 export interface AfStatus {
-  subscription?: { plan?: string; active?: boolean };
+  subscription?: { plan?: string; active?: boolean; end?: string };
   requests?: { current?: number; limit_day?: number };
 }
 
@@ -23,17 +23,32 @@ export function pickTeams(list: { team: { id: number; name: string } }[], league
   return list.map((x) => ({ id: x.team.id, name: x.team.name, league_id, season }));
 }
 
-type AfLeague = {
-  league: { id: number };
-  seasons: { year: number; coverage: { injuries: boolean; standings: boolean; players: boolean; fixtures: { events: boolean; lineups: boolean; statistics_players: boolean } } }[];
-};
+export const FINISHED = ['FT', 'AET', 'PEN'];
 
-/** What the provider says it covers this season in the two Israeli leagues, as compact flags. */
-export function israelCoverage(list: AfLeague[], year: number) {
-  return AF_LEAGUES.filter((l) => l.id === 383 || l.id === 382).map(({ id }) => {
-    const c = list.find((x) => x.league.id === id)?.seasons.find((s) => s.year === year)?.coverage;
-    if (!c) return { id, season: year, listed: false };
-    const yes = Object.entries({ injuries: c.injuries, standings: c.standings, players: c.players, events: c.fixtures.events, lineups: c.fixtures.lineups, playerStats: c.fixtures.statistics_players });
-    return { id, season: year, listed: true, has: yes.filter((e) => e[1]).map((e) => e[0]), missing: yes.filter((e) => !e[1]).map((e) => e[0]) };
-  });
+export const chunks = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+export interface AfFixture {
+  fixture: { id: number; date: string | null; status: { short: string } };
+  teams: { home: { id: number; name: string }; away: { id: number; name: string } };
+  goals: { home: number | null; away: number | null };
+}
+
+export const mapFixture = (f: AfFixture, league_id: number, season: number) => ({
+  id: f.fixture.id, league_id, season, kickoff_at: f.fixture.date, status: f.fixture.status.short,
+  home_id: f.teams.home.id, away_id: f.teams.away.id, home_name: f.teams.home.name, away_name: f.teams.away.name,
+  home_goals: f.goals.home, away_goals: f.goals.away,
+});
+
+export interface AfInjury {
+  player: { id: number | null; name: string | null; type: string | null; reason: string | null };
+  team: { id: number; name: string };
+  fixture: { date: string | null };
+}
+
+/** One row per player, team and match day; rows without a player or a date are dropped, not guessed. */
+export function mapInjuries(list: AfInjury[]) {
+  const rows = list.flatMap((x) => (x.player.id && x.player.name && x.fixture.date
+    ? [{ player_id: x.player.id, team_id: x.team.id, day: x.fixture.date.slice(0, 10), player_name: x.player.name, team_name: x.team.name, type: x.player.type, reason: x.player.reason }]
+    : []));
+  return [...new Map(rows.map((r) => [`${r.player_id}:${r.team_id}:${r.day}`, r])).values()];
 }

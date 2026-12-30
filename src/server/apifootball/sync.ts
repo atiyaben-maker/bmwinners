@@ -1,66 +1,100 @@
 import 'server-only';
 import type { Admin } from '@/server/admin';
 import { af } from './client';
-import { AF_LEAGUES, currentSeasonYear, isPaidPlan, israelCoverage, pickTeams, type AfStatus } from './plan';
+import { AF_LEAGUES, chunks, currentSeasonYear, FINISHED, isPaidPlan, mapFixture, mapInjuries, pickTeams, type AfFixture, type AfInjury, type AfStatus } from './plan';
 
-const KEEP_IN_RESERVE = 20; // requests left untouched each day
-const PER_RUN = 8; // free of the per-minute limit and inside the 60s function budget
+const KEEP_IN_RESERVE = 500; // requests left untouched each day
+const TIME_BUDGET_MS = 40_000; // the route has 60s; the caller repeats until done
+const PAUSE_MS = 250; // stays under the per-minute limit
+const LIST_TTL_H = 6;
+const SQUAD_TTL_D = 7;
 
 /**
- * Imports squads and injuries. Does nothing on the free plan (it has no current season), so no old
- * data is ever stored as if it were today's. Each run continues where the previous one stopped.
+ * Full season import that resumes where it stopped: every step records what it did, so calling it again
+ * continues, and once everything is fresh it costs a single status request.
  */
 export async function syncApiFootball(db: Admin) {
+  const started = Date.now();
   const status = await af<AfStatus>('status');
   const plan = status.subscription?.plan ?? 'unknown';
-  const used = status.requests?.current ?? 0;
-  const limit = status.requests?.limit_day ?? 0;
-  if (!isPaidPlan(plan)) {
-    // /leagues answers on every plan and says what the provider covers, so it can be checked before paying.
-    const israel = israelCoverage(await af<Parameters<typeof israelCoverage>[0]>('leagues', { country: 'Israel' }), currentSeasonYear());
-    return { plan, imported: false as const, reason: 'the free plan has no access to the current season', israel };
-  }
+  const end = status.subscription?.end ?? null;
+  if (!isPaidPlan(plan)) return { plan, end, imported: false as const, done: true, reason: 'the free plan has no access to the current season' };
 
-  let budget = Math.min(PER_RUN, limit - used - KEEP_IN_RESERVE);
+  let left = (status.requests?.limit_day ?? 0) - (status.requests?.current ?? 0) - KEEP_IN_RESERVE;
   const season = currentSeasonYear();
-  const out = { plan, imported: true as const, teams: 0, players: 0, injuries: 0 };
+  const out = { plan, end, imported: true as const, done: false, requests: 1, lists: 0, details: 0, squads: 0, errors: [] as string[] };
+  const canGo = () => left > 0 && Date.now() - started < TIME_BUDGET_MS;
+  const call = async <T>(path: string, params: Record<string, string | number>) => {
+    left--;
+    out.requests++;
+    await new Promise((r) => setTimeout(r, PAUSE_MS));
+    return af<T>(path, params);
+  };
+  let pending = 0;
 
-  const day = new Date().toISOString().slice(0, 10);
-  for (const league of AF_LEAGUES) {
-    const { count } = await db.from('af_teams').select('id', { count: 'exact', head: true }).eq('league_id', league.id).eq('season', season);
-    if (!count && budget > 0) {
-      budget--;
-      const teams = pickTeams(await af<Parameters<typeof pickTeams>[0]>('teams', { league: league.id, season }), league.id, season);
+  // 1. Per league: teams, fixtures, standings, injuries.
+  const since = new Date(Date.now() - LIST_TTL_H * 3600e3).toISOString();
+  for (const { id: league } of AF_LEAGUES) {
+    const { data: fresh } = await db.from('system_events').select('id').eq('kind', 'af_league').eq('message', `${league}:${season}`).gte('at', since).limit(1);
+    if (fresh?.length) continue;
+    if (!canGo()) { pending++; continue; }
+    try {
+      const teams = pickTeams(await call<Parameters<typeof pickTeams>[0]>('teams', { league, season }), league, season);
       if (teams.length) await must(db.from('af_teams').upsert(teams));
-      out.teams += teams.length;
-    }
-    const { data: done } = await db.from('system_events').select('id').eq('kind', 'af_injuries').eq('message', `${league.id}:${day}`).limit(1);
-    if (!done?.length && budget > 0) {
-      budget--;
-      type Injury = { player: { id: number; name: string; type: string | null; reason: string | null }; team: { id: number; name: string }; fixture: { date: string | null } };
-      const list = await af<Injury[]>('injuries', { league: league.id, season, date: day });
-      if (list.length) await must(db.from('af_injuries').upsert(
-        list.map((x) => ({ player_id: x.player.id, team_id: x.team.id, day, player_name: x.player.name, team_name: x.team.name, type: x.player.type, reason: x.player.reason })),
-      ));
-      await db.from('system_events').insert({ kind: 'af_injuries', level: 'info', message: `${league.id}:${day}` });
-      out.injuries += list.length;
+      const fixtures = (await call<AfFixture[]>('fixtures', { league, season })).map((f) => mapFixture(f, league, season));
+      for (const part of chunks(fixtures, 500)) await must(db.from('af_fixtures').upsert(part));
+      const [st] = await call<{ league: { standings: unknown[] } }[]>('standings', { league, season });
+      if (st) await must(db.from('af_standings').upsert({ league_id: league, season, rows: st.league.standings, updated_at: new Date().toISOString() }));
+      const injuries = mapInjuries(await call<AfInjury[]>('injuries', { league, season }));
+      for (const part of chunks(injuries, 500)) await must(db.from('af_injuries').upsert(part));
+      await db.from('system_events').insert({ kind: 'af_league', level: 'info', message: `${league}:${season}`, data: { teams: teams.length, fixtures: fixtures.length, injuries: injuries.length } });
+      out.lists++;
+    } catch (e) {
+      out.errors.push(`league ${league}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 
-  // Squads: oldest (or never fetched) first, refreshed weekly.
-  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
-  const { data: stale } = await db.from('af_teams').select('id').eq('season', season)
-    .or(`squad_at.is.null,squad_at.lt.${weekAgo}`).order('squad_at', { ascending: true, nullsFirst: true }).limit(Math.max(0, budget));
-  for (const t of stale ?? []) {
-    type Squad = { players: { id: number; name: string; age: number | null; number: number | null; position: string | null }[] };
-    const [squad] = await af<Squad[]>('players/squads', { team: t.id });
-    const players = squad?.players ?? [];
-    await must(db.from('af_players').delete().eq('team_id', t.id));
-    if (players.length) await must(db.from('af_players').insert(players.map((p) => ({ team_id: t.id, player_id: p.id, name: p.name, age: p.age, number: p.number, position: p.position }))));
-    await must(db.from('af_teams').update({ squad_at: new Date().toISOString() }).eq('id', t.id));
-    out.players += players.length;
+  // 2. Match details for finished games, 20 per request.
+  const { data: missing, error } = await db.from('af_fixtures').select('id').eq('season', season).in('status', FINISHED).is('details_at', null).order('kickoff_at', { ascending: false }).limit(1000);
+  if (error) throw new Error(error.message);
+  const groups = chunks((missing ?? []).map((x) => x.id), 20);
+  for (const ids of groups) {
+    if (!canGo() || out.errors.length) { pending++; continue; }
+    try {
+      const list = await call<(AfFixture & { events?: unknown; lineups?: unknown; statistics?: unknown; players?: unknown })[]>('fixtures', { ids: ids.join('-') });
+      for (const f of list) {
+        await must(db.from('af_fixtures').update({ details: { events: f.events, lineups: f.lineups, statistics: f.statistics, players: f.players }, details_at: new Date().toISOString() }).eq('id', f.fixture.id));
+        out.details++;
+      }
+    } catch (e) {
+      out.errors.push(`details: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
-  return out;
+
+  // 3. Squads, never fetched or older than a week.
+  const old = new Date(Date.now() - SQUAD_TTL_D * 864e5).toISOString();
+  const { data: stale } = await db.from('af_teams').select('id').eq('season', season).or(`squad_at.is.null,squad_at.lt.${old}`).limit(1000);
+  for (const t of stale ?? []) {
+    if (!canGo() || out.errors.length) { pending++; continue; }
+    try {
+      type Squad = { players: { id: number; name: string; age: number | null; number: number | null; position: string | null }[] };
+      const [squad] = await call<Squad[]>('players/squads', { team: t.id });
+      const players = [...new Map((squad?.players ?? []).map((p) => [p.id, p])).values()];
+      await must(db.from('af_players').delete().eq('team_id', t.id));
+      if (players.length) await must(db.from('af_players').insert(players.map((p) => ({ team_id: t.id, player_id: p.id, name: p.name, age: p.age, number: p.number, position: p.position }))));
+      await must(db.from('af_teams').update({ squad_at: new Date().toISOString() }).eq('id', t.id));
+      out.squads++;
+    } catch (e) {
+      out.errors.push(`squad ${t.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  out.done = pending === 0 && out.errors.length === 0;
+  out.errors = out.errors.slice(0, 5);
+  const count = async (table: string) => (await db.from(table).select('*', { count: 'exact', head: true })).count;
+  const totals = { teams: await count('af_teams'), players: await count('af_players'), fixtures: await count('af_fixtures'), injuries: await count('af_injuries'), standings: await count('af_standings') };
+  const { count: withDetails } = await db.from('af_fixtures').select('id', { count: 'exact', head: true }).not('details_at', 'is', null);
+  return { ...out, pending, totals: { ...totals, withDetails } };
 }
 
 async function must(q: PromiseLike<{ error: { message: string } | null }>) {
