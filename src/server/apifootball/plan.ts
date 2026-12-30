@@ -22,3 +22,18 @@ export const currentSeasonYear = (d = new Date()) => (d.getUTCMonth() >= 6 ? d.g
 export function pickTeams(list: { team: { id: number; name: string } }[], league_id: number, season: number) {
   return list.map((x) => ({ id: x.team.id, name: x.team.name, league_id, season }));
 }
+
+type AfLeague = {
+  league: { id: number };
+  seasons: { year: number; coverage: { injuries: boolean; standings: boolean; players: boolean; fixtures: { events: boolean; lineups: boolean; statistics_players: boolean } } }[];
+};
+
+/** What the provider says it covers this season in the two Israeli leagues, as compact flags. */
+export function israelCoverage(list: AfLeague[], year: number) {
+  return AF_LEAGUES.filter((l) => l.id === 383 || l.id === 382).map(({ id }) => {
+    const c = list.find((x) => x.league.id === id)?.seasons.find((s) => s.year === year)?.coverage;
+    if (!c) return { id, season: year, listed: false };
+    const yes = Object.entries({ injuries: c.injuries, standings: c.standings, players: c.players, events: c.fixtures.events, lineups: c.fixtures.lineups, playerStats: c.fixtures.statistics_players });
+    return { id, season: year, listed: true, has: yes.filter((e) => e[1]).map((e) => e[0]), missing: yes.filter((e) => !e[1]).map((e) => e[0]) };
+  });
+}

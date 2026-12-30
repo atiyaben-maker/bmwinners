@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Admin } from '@/server/admin';
 import { af } from './client';
-import { AF_LEAGUES, currentSeasonYear, isPaidPlan, pickTeams, type AfStatus } from './plan';
+import { AF_LEAGUES, currentSeasonYear, isPaidPlan, israelCoverage, pickTeams, type AfStatus } from './plan';
 
 const KEEP_IN_RESERVE = 20; // requests left untouched each day
 const PER_RUN = 8; // free of the per-minute limit and inside the 60s function budget
@@ -15,7 +15,11 @@ export async function syncApiFootball(db: Admin) {
   const plan = status.subscription?.plan ?? 'unknown';
   const used = status.requests?.current ?? 0;
   const limit = status.requests?.limit_day ?? 0;
-  if (!isPaidPlan(plan)) return { plan, imported: false as const, reason: 'the free plan has no access to the current season' };
+  if (!isPaidPlan(plan)) {
+    // /leagues answers on every plan and says what the provider covers, so it can be checked before paying.
+    const israel = israelCoverage(await af<Parameters<typeof israelCoverage>[0]>('leagues', { country: 'Israel' }), currentSeasonYear());
+    return { plan, imported: false as const, reason: 'the free plan has no access to the current season', israel };
+  }
 
   let budget = Math.min(PER_RUN, limit - used - KEEP_IN_RESERVE);
   const season = currentSeasonYear();

@@ -25,5 +25,5 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then sleep 240; fi
           code=$(curl -sS -o out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" https://bmwinners.com/api/cron/apifootball)
           echo "HTTP $code"; cat out.json; echo
-          echo "::notice title=data-sync::HTTP $code $(head -c 300 out.json)"
+          echo "::notice title=data-sync::HTTP $code $(head -c 1500 out.json)"
           test "$code" = "200"
